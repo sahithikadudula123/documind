@@ -35,4 +35,4 @@ documind:
 
 logging:
   level:
-    com.sahithi.documind.chat: INFO
+    com.sahithi.documind.chat: DEBUG
