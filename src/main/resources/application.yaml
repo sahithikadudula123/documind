@@ -1,3 +1,38 @@
 spring:
   application:
     name: documind
+  datasource:
+    url: jdbc:postgresql://localhost:5432/documind
+    username: documind
+    password: ${DB_PASSWORD:documind}
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 10MB
+  ai:
+    ollama:
+      base-url: http://localhost:11434
+      chat:
+        model: llama3.2:1b
+        num-ctx: 2048
+        temperature: 0.0
+        keep-alive: 2m
+      embedding:
+        model: nomic-embed-text
+        keep-alive: 2m
+    vectorstore:
+      pgvector:
+        dimensions: 768
+        index-type: HNSW
+        distance-type: COSINE_DISTANCE
+        initialize-schema: true
+
+documind:
+  rag:
+    chunk-size: 500
+    top-k: 4
+    similarity-threshold: 0.5
+
+logging:
+  level:
+    com.sahithi.documind.chat: INFO
