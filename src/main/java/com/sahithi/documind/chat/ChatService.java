@@ -59,7 +59,7 @@ public class ChatService {
 		SearchRequest request = SearchRequest.builder()
 			.query(question)
 			.topK(this.properties.topK())
-			.similarityThreshold(this.properties.similarityThreshold())
+			.similarityThresholdAll()
 			.build();
 		List<Document> hits;
 		try {
@@ -70,12 +70,17 @@ public class ChatService {
 			throw new ChatUnavailableException("Could not search the documents: the embedding model or database is unavailable.", ex);
 		}
 		hits = hits == null ? List.of() : hits;
+		// The threshold is applied here, not in the search, so that rejected scores get logged too.
 		for (Document hit : hits) {
-			log.debug("Retrieved chunk score={} fileName={} page={}", hit.getScore(),
+			log.debug("Retrieved chunk score={} passed={} fileName={} page={}", hit.getScore(), isRelevant(hit),
 					hit.getMetadata().get(DocumentIngestionService.FILE_NAME),
 					hit.getMetadata().get(DocumentIngestionService.PAGE));
 		}
-		return hits;
+		return hits.stream().filter(this::isRelevant).toList();
+	}
+
+	private boolean isRelevant(Document hit) {
+		return hit.getScore() != null && hit.getScore() >= this.properties.similarityThreshold();
 	}
 
 	private String generate(String question, List<Document> hits) {
@@ -102,7 +107,7 @@ public class ChatService {
 		Object fileName = doc.getMetadata().get(DocumentIngestionService.FILE_NAME);
 		Object page = doc.getMetadata().get(DocumentIngestionService.PAGE);
 		String text = doc.getText() == null ? "" : doc.getText().strip();
-		String snippet = text.length() <= SNIPPET_LENGTH ? text : text.substring(0, SNIPPET_LENGTH) + "…";
+		String snippet = text.length() <= SNIPPET_LENGTH ? text : text.substring(0, SNIPPET_LENGTH) + "...";
 		return new Source(fileName == null ? null : fileName.toString(), page instanceof Number n ? n.intValue() : null,
 				snippet);
 	}

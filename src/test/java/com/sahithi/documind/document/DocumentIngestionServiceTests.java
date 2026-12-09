@@ -2,8 +2,10 @@ package com.sahithi.documind.document;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -15,8 +17,11 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.vectorstore.VectorStore;
+import org.springframework.ai.vectorstore.filter.Filter;
+import org.springframework.ai.vectorstore.filter.FilterExpressionBuilder;
 
 import com.sahithi.documind.config.RagProperties;
 
@@ -30,7 +35,7 @@ class DocumentIngestionServiceTests {
 	void setUp() {
 		this.vectorStore = mock(VectorStore.class);
 		// Small chunk size so a short fixture still produces several chunks.
-		this.service = new DocumentIngestionService(this.vectorStore, new RagProperties(20, 4, 0.5));
+		this.service = new DocumentIngestionService(new ChunkStore(this.vectorStore), new RagProperties(20, 4, 0.5));
 	}
 
 	@Test
@@ -55,6 +60,36 @@ class DocumentIngestionServiceTests {
 		assertThat(stored).filteredOn(c -> c.getText().contains("bravo"))
 			.isNotEmpty()
 			.allSatisfy(c -> assertThat(c.getMetadata()).containsEntry("page", 2));
+		assertThat(stored)
+			.allSatisfy(c -> assertThat(c.getMetadata()).containsOnlyKeys("fileName", "page", "chunk_index"));
+	}
+
+	@Test
+	@SuppressWarnings("unchecked")
+	void collapsesWhitespaceInChunkText() {
+		this.service.ingest("a.pdf", PdfFixtures.pdf("hello     wide   world"));
+
+		ArgumentCaptor<List<Document>> captor = ArgumentCaptor.forClass(List.class);
+		verify(this.vectorStore).add(captor.capture());
+		assertThat(captor.getValue()).extracting(Document::getText).containsExactly("hello wide world");
+	}
+
+	@Test
+	void deletesExistingChunksOfTheSameFileBeforeAdding() {
+		this.service.ingest("notes.pdf", PdfFixtures.pdf("hello world, this is some text."));
+
+		InOrder order = inOrder(this.vectorStore);
+		order.verify(this.vectorStore).delete(new FilterExpressionBuilder().eq("fileName", "notes.pdf").build());
+		order.verify(this.vectorStore).add(anyList());
+	}
+
+	@Test
+	void deleteFailureBecomesUnavailableAndNothingIsAdded() {
+		doThrow(new IllegalStateException("db down")).when(this.vectorStore).delete(any(Filter.Expression.class));
+
+		assertThatThrownBy(() -> this.service.ingest("a.pdf", PdfFixtures.pdf("hello world, this is some text.")))
+			.isInstanceOf(IngestionUnavailableException.class);
+		verify(this.vectorStore, never()).add(anyList());
 	}
 
 	@Test

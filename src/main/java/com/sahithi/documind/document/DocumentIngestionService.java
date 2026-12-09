@@ -2,19 +2,20 @@ package com.sahithi.documind.document;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
+import java.util.regex.Pattern;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.reader.pdf.PagePdfDocumentReader;
 import org.springframework.ai.transformer.splitter.TokenTextSplitter;
-import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.stereotype.Service;
 
 import com.sahithi.documind.config.RagProperties;
 
-/** Reads a PDF, splits it into chunks and stores them in the {@link VectorStore}. */
+/** Reads a PDF, splits it into chunks and stores them through {@link ChunkStore}, replacing any earlier upload of the same file name. */
 @Service
 public class DocumentIngestionService {
 
@@ -22,16 +23,22 @@ public class DocumentIngestionService {
 
 	public static final String PAGE = "page";
 
+	/** Position of the chunk within its page, from 0. */
+	public static final String CHUNK_INDEX = "chunk_index";
+
+	/** (?U) also matches Unicode whitespace, such as the non-breaking spaces common in PDFs. */
+	private static final Pattern WHITESPACE = Pattern.compile("(?U)\\s+");
+
 	private static final Logger log = LoggerFactory.getLogger(DocumentIngestionService.class);
 
 	private static final byte[] PDF_MAGIC = "%PDF-".getBytes(StandardCharsets.US_ASCII);
 
-	private final VectorStore vectorStore;
+	private final ChunkStore chunkStore;
 
 	private final TokenTextSplitter splitter;
 
-	public DocumentIngestionService(VectorStore vectorStore, RagProperties properties) {
-		this.vectorStore = vectorStore;
+	public DocumentIngestionService(ChunkStore chunkStore, RagProperties properties) {
+		this.chunkStore = chunkStore;
 		this.splitter = TokenTextSplitter.builder().withChunkSize(properties.chunkSize()).build();
 	}
 
@@ -44,18 +51,13 @@ public class DocumentIngestionService {
 		}
 
 		List<Document> pages = readPages(fileName, content);
-		for (Document page : pages) {
-			page.getMetadata().put(FILE_NAME, fileName);
-			page.getMetadata().put(PAGE, page.getMetadata().get(PagePdfDocumentReader.METADATA_START_PAGE_NUMBER));
-		}
-
-		List<Document> chunks = this.splitter.apply(pages);
+		List<Document> chunks = this.splitter.apply(pages).stream().map(chunk -> clean(fileName, chunk)).toList();
 		if (chunks.isEmpty()) {
 			throw new InvalidDocumentException("The PDF contains no extractable text (is it a scanned image?).");
 		}
 
 		try {
-			this.vectorStore.add(chunks);
+			this.chunkStore.replace(fileName, chunks);
 		}
 		catch (RuntimeException ex) {
 			log.error("Failed to store {} chunks for '{}'", chunks.size(), fileName, ex);
@@ -64,6 +66,15 @@ public class DocumentIngestionService {
 
 		log.info("Ingested '{}': {} pages, {} chunks", fileName, pages.size(), chunks.size());
 		return new IngestResult(fileName, pages.size(), chunks.size());
+	}
+
+	/** Normalises the text and replaces the reader's and splitter's metadata with only our own keys. */
+	private static Document clean(String fileName, Document chunk) {
+		String text = WHITESPACE.matcher(chunk.getText()).replaceAll(" ").strip();
+		Map<String, Object> metadata = Map.of(FILE_NAME, fileName,
+				PAGE, chunk.getMetadata().get(PagePdfDocumentReader.METADATA_START_PAGE_NUMBER),
+				CHUNK_INDEX, chunk.getMetadata().get(CHUNK_INDEX));
+		return new Document(text, metadata);
 	}
 
 	private List<Document> readPages(String fileName, byte[] content) {
