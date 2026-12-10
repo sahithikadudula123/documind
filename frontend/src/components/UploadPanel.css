@@ -1,0 +1,51 @@
+.drop-zone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+  padding: 1.5rem 1rem;
+  text-align: center;
+  border: 2px dashed var(--border);
+  border-radius: 0.5rem;
+}
+
+.drop-zone.dragging {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+/* The input is hidden, so its label shows the focus and disabled states. */
+.drop-zone input:focus-visible + label {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.drop-zone input:disabled + label {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.outcome {
+  margin-top: 0.75rem;
+}
+
+.outcome + .button,
+[role='status'] + .button {
+  margin-top: 0.75rem;
+}
+
+.result {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.25rem 1rem;
+  margin: 0.5rem 0 0;
+}
+
+.result dt {
+  color: var(--muted);
+}
+
+.result dd {
+  margin: 0;
+}

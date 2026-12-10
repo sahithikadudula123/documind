@@ -5,6 +5,8 @@
   --muted: #566074;
   --border: #d8dce3;
   --accent: #2f55d4;
+  --on-accent: #fff;
+  --danger: #b3261e;
 
   color-scheme: light dark;
   font: 1rem/1.5 system-ui, 'Segoe UI', Roboto, sans-serif;
@@ -20,6 +22,8 @@
     --muted: #a3abbb;
     --border: #333945;
     --accent: #8aa4ff;
+    --on-accent: #14161b;
+    --danger: #ffb4ab;
   }
 }
 
@@ -58,4 +62,59 @@ p {
 
 .muted {
   color: var(--muted);
+}
+
+.error {
+  color: var(--danger);
+}
+
+.button {
+  display: inline-block;
+  padding: 0.5rem 1rem;
+  font: inherit;
+  color: var(--on-accent);
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 0.5rem;
+  cursor: pointer;
+}
+
+.button.secondary {
+  color: var(--text);
+  background: transparent;
+  border-color: var(--border);
+}
+
+/* Off screen but still focusable and readable by screen readers. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.spinner {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin-right: 0.5em;
+  vertical-align: -0.125em;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+  }
 }
