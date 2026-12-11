@@ -26,15 +26,6 @@
   cursor: default;
 }
 
-.outcome {
-  margin-top: 0.75rem;
-}
-
-.outcome + .button,
-[role='status'] + .button {
-  margin-top: 0.75rem;
-}
-
 .result {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);

@@ -1,0 +1,102 @@
+.message-log {
+  /* Makes each message's offsetTop relative to this box, for scrolling. */
+  position: relative;
+  max-height: 60vh;
+  overflow-y: auto;
+  margin-top: 0.75rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+}
+
+.message-log ol,
+.sources {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.message-log ol {
+  gap: 0.75rem;
+}
+
+.message {
+  padding: 0.75rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--border);
+}
+
+.message.question {
+  align-self: flex-end;
+  max-width: 85%;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.message.unknown {
+  border-style: dashed;
+}
+
+.message.unknown .text {
+  font-style: italic;
+}
+
+.speaker {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.text {
+  white-space: pre-wrap;
+}
+
+.message h3 {
+  margin: 0.75rem 0 0.25rem;
+  font-size: 0.875rem;
+}
+
+.sources {
+  gap: 0.5rem;
+}
+
+.source {
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+}
+
+.composer {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-top: 0.75rem;
+}
+
+.composer textarea {
+  width: 100%;
+  padding: 0.5rem;
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  /* --muted rather than --border, so the field's edge is easy to see. */
+  border: 1px solid var(--muted);
+  border-radius: 0.5rem;
+  resize: vertical;
+}
+
+.composer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+}
+
+.composer-actions .button {
+  margin-left: auto;
+}

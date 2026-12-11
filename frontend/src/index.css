@@ -68,6 +68,15 @@ p {
   color: var(--danger);
 }
 
+/* Status, result and error text under a form, and a Cancel button after it. */
+.outcome {
+  margin-top: 0.75rem;
+}
+
+[role='status'] + .button {
+  margin-top: 0.75rem;
+}
+
 .button {
   display: inline-block;
   padding: 0.5rem 1rem;
@@ -77,6 +86,11 @@ p {
   border: 1px solid var(--accent);
   border-radius: 0.5rem;
   cursor: pointer;
+}
+
+.button:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .button.secondary {
