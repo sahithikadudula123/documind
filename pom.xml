@@ -11,8 +11,8 @@
 	<groupId>com.sahithi</groupId>
 	<artifactId>documind</artifactId>
 	<version>0.0.1-SNAPSHOT</version>
-	<name/>
-	<description/>
+	<name>DocuMind</name>
+	<description>RAG chat over your PDFs with Spring Boot, Spring AI, pgvector and Ollama</description>
 	<url/>
 	<licenses>
 		<license/>
