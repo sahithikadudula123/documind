@@ -100,3 +100,15 @@
 .composer-actions .button {
   margin-left: auto;
 }
+
+@media (max-width: 30rem) {
+  .message.question {
+    max-width: 100%;
+  }
+
+  /* Hint above a full-width Send button. */
+  .composer-actions .button {
+    width: 100%;
+    margin-left: 0;
+  }
+}

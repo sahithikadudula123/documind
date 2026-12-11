@@ -22,3 +22,9 @@ export interface ProblemDetail {
   title?: string
   detail?: string
 }
+
+/** One entry of GET /api/documents. */
+export interface StoredDocument {
+  fileName: string
+  chunks: number
+}

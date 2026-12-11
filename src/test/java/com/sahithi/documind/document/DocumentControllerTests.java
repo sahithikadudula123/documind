@@ -3,9 +3,12 @@ package com.sahithi.documind.document;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,6 +26,9 @@ class DocumentControllerTests {
 
 	@MockitoBean
 	DocumentIngestionService service;
+
+	@MockitoBean
+	DocumentCatalog catalog;
 
 	private static MockMultipartFile file(String name, byte[] content) {
 		return new MockMultipartFile("file", name, MediaType.APPLICATION_PDF_VALUE, content);
@@ -75,6 +81,35 @@ class DocumentControllerTests {
 		this.mvc.perform(multipart("/api/documents").file(new MockMultipartFile("other", new byte[] { 1 })))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.status").value(400));
+	}
+
+	@Test
+	void listsStoredDocumentsWithChunkCounts() throws Exception {
+		given(this.catalog.list()).willReturn(List.of(new StoredDocument("a.pdf", 7), new StoredDocument("b.pdf", 2)));
+
+		this.mvc.perform(get("/api/documents"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.length()").value(2))
+			.andExpect(jsonPath("$[0].fileName").value("a.pdf"))
+			.andExpect(jsonPath("$[0].chunks").value(7))
+			.andExpect(jsonPath("$[1].fileName").value("b.pdf"));
+	}
+
+	@Test
+	void listsNothingAsEmptyArray() throws Exception {
+		given(this.catalog.list()).willReturn(List.of());
+
+		this.mvc.perform(get("/api/documents")).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+	}
+
+	@Test
+	void listReturns503ProblemDetailWhenDatabaseDown() throws Exception {
+		given(this.catalog.list())
+			.willThrow(new IngestionUnavailableException("Could not read the stored documents.", new RuntimeException()));
+
+		this.mvc.perform(get("/api/documents"))
+			.andExpect(status().isServiceUnavailable())
+			.andExpect(jsonPath("$.title").value("Service unavailable"));
 	}
 
 }

@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   ApiError,
   REQUEST_TIMEOUT_MS,
+  LIST_TIMEOUT_MS,
   askQuestion,
+  listDocuments,
   uploadDocument,
 } from './client'
 
@@ -109,6 +111,38 @@ describe('askQuestion', () => {
     await expect(askQuestion('Why?')).rejects.toMatchObject({
       kind: 'network',
     })
+  })
+})
+
+describe('listDocuments', () => {
+  it('gets the stored documents', async () => {
+    const stored = [{ fileName: 'a.pdf', chunks: 3 }]
+    respond(200, stored)
+
+    await expect(listDocuments()).resolves.toEqual(stored)
+
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(url).toBe('/api/documents')
+    expect(init?.method).toBe('GET')
+    expect(init?.body).toBeUndefined()
+  })
+
+  it('explains a 503 from the backend', async () => {
+    respond(503, { detail: 'Could not read the stored documents.' })
+
+    await expect(listDocuments()).rejects.toThrow(
+      'Could not read the stored documents. Check that Ollama and Postgres are running.',
+    )
+  })
+
+  it('gives up sooner than an upload does', async () => {
+    vi.useFakeTimers()
+    hang()
+    const error = listDocuments().catch((e: unknown) => e)
+
+    await vi.advanceTimersByTimeAsync(LIST_TIMEOUT_MS)
+
+    await expect(error).resolves.toMatchObject({ kind: 'timeout' })
   })
 })
 

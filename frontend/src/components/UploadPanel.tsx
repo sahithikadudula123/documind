@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react'
 import { ApiError, uploadDocument } from '../api/client'
-import type { IngestResult } from '../api/types'
+import type { IngestResult, StoredDocument } from '../api/types'
 import { useElapsedSeconds } from '../hooks/useElapsedSeconds'
 import './UploadPanel.css'
 
@@ -14,7 +14,20 @@ type State =
   | { status: 'cancelled' }
   | { status: 'error'; message: string }
 
-export function UploadPanel() {
+interface UploadPanelProps {
+  /** `null` until the list has loaded. */
+  documents: StoredDocument[] | null
+  /** Why the list could not be loaded, if it could not. */
+  documentsError: string | null
+  /** Called once an upload may have changed what is stored. */
+  onStoredChange: () => void
+}
+
+export function UploadPanel({
+  documents,
+  documentsError,
+  onStoredChange,
+}: UploadPanelProps) {
   const [state, setState] = useState<State>({ status: 'idle' })
   const [dragging, setDragging] = useState(false)
   const request = useRef<AbortController | null>(null)
@@ -63,8 +76,11 @@ export function UploadPanel() {
     try {
       const result = await uploadDocument(file, { signal: controller.signal })
       setState({ status: 'done', result })
+      onStoredChange()
     } catch (error) {
       setState(failure(error))
+      // After a cancel or timeout the server may still have saved the file.
+      if (error instanceof ApiError && error.kind !== 'http') onStoredChange()
     }
   }
 
@@ -148,7 +164,53 @@ export function UploadPanel() {
           {state.message}
         </p>
       )}
+
+      <DocumentList
+        documents={documents}
+        error={documentsError}
+        onRetry={onStoredChange}
+      />
     </section>
+  )
+}
+
+function DocumentList({
+  documents,
+  error,
+  onRetry,
+}: {
+  documents: StoredDocument[] | null
+  error: string | null
+  onRetry: () => void
+}) {
+  return (
+    <div className="documents">
+      <h3 id="documents-heading">Your documents</h3>
+      {documents === null && !error && <p className="muted">Loading…</p>}
+      {documents?.length === 0 && (
+        <p className="muted">No documents yet.</p>
+      )}
+      {documents !== null && documents.length > 0 && (
+        <ul aria-labelledby="documents-heading">
+          {documents.map((stored) => (
+            <li key={stored.fileName}>
+              <span>{stored.fileName}</span>
+              <span className="muted">
+                {stored.chunks} {stored.chunks === 1 ? 'chunk' : 'chunks'}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {error && (
+        <div role="alert">
+          <p className="outcome error">{error}</p>
+          <button type="button" className="button secondary" onClick={onRetry}>
+            Try again
+          </button>
+        </div>
+      )}
+    </div>
   )
 }
 

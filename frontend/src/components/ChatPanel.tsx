@@ -7,7 +7,7 @@ import './ChatPanel.css'
 /** Why the last question got no answer. */
 type Problem = { kind: 'cancelled' } | { kind: 'error'; message: string }
 
-export function ChatPanel() {
+export function ChatPanel({ noDocuments = false }: { noDocuments?: boolean }) {
   const [messages, setMessages] = useState<Message[]>([])
   const [draft, setDraft] = useState('')
   const [pending, setPending] = useState(false)
@@ -33,7 +33,7 @@ export function ChatPanel() {
 
   async function send() {
     const question = draft.trim()
-    if (!question || pending) return
+    if (!question || pending || noDocuments) return
 
     const controller = new AbortController()
     request.current = controller
@@ -113,18 +113,23 @@ export function ChatPanel() {
           id="question"
           rows={3}
           value={draft}
-          aria-describedby="question-hint"
+          disabled={noDocuments}
+          aria-describedby={noDocuments ? 'no-documents' : 'question-hint'}
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={handleKeyDown}
         />
         <div className="composer-actions">
-          <p id="question-hint" className="muted">
-            Enter to send, Shift+Enter for a new line
-          </p>
+          {noDocuments ? (
+            <p id="no-documents">Upload a PDF first</p>
+          ) : (
+            <p id="question-hint" className="muted">
+              Enter to send, Shift+Enter for a new line
+            </p>
+          )}
           <button
             type="submit"
             className="button"
-            disabled={pending || !draft.trim()}
+            disabled={noDocuments || pending || !draft.trim()}
           >
             Send
           </button>

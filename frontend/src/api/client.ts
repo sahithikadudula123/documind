@@ -1,6 +1,13 @@
-import type { ChatResponse, IngestResult, ProblemDetail } from './types'
+import type {
+  ChatResponse,
+  IngestResult,
+  ProblemDetail,
+  StoredDocument,
+} from './types'
 
 export const REQUEST_TIMEOUT_MS = 120_000
+/** Listing documents is a quick database read, so it gives up sooner. */
+export const LIST_TIMEOUT_MS = 15_000
 
 export type ApiErrorKind = 'timeout' | 'cancelled' | 'network' | 'http'
 
@@ -20,6 +27,8 @@ export class ApiError extends Error {
 export interface RequestOptions {
   /** Abort this to cancel the request. */
   signal?: AbortSignal
+  /** Overrides REQUEST_TIMEOUT_MS. */
+  timeoutMs?: number
 }
 
 const UNREACHABLE =
@@ -32,8 +41,19 @@ export function uploadDocument(
   const body = new FormData()
   body.append('file', file)
   // No Content-Type header: the browser adds it with the multipart boundary.
-  return post('/api/documents', { body }, options, (detail) =>
+  return send('/api/documents', { method: 'POST', body }, options, (detail) =>
     detail ?? "That file couldn't be processed.",
+  )
+}
+
+export function listDocuments(
+  options: RequestOptions = {},
+): Promise<StoredDocument[]> {
+  return send(
+    '/api/documents',
+    { method: 'GET' },
+    { timeoutMs: LIST_TIMEOUT_MS, ...options },
+    () => "Couldn't load your documents.",
   )
 }
 
@@ -42,17 +62,18 @@ export function askQuestion(
   options: RequestOptions = {},
 ): Promise<ChatResponse> {
   const init = {
+    method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ question }),
   }
   // The backend's 400 detail here is only "Invalid request content."
-  return post('/api/chat', init, options, () => 'Please enter a question.')
+  return send('/api/chat', init, options, () => 'Please enter a question.')
 }
 
-async function post<T>(
+async function send<T>(
   url: string,
   init: RequestInit,
-  { signal }: RequestOptions,
+  { signal, timeoutMs = REQUEST_TIMEOUT_MS }: RequestOptions,
   badRequestMessage: (detail?: string) => string,
 ): Promise<T> {
   const controller = new AbortController()
@@ -60,7 +81,7 @@ async function post<T>(
   const timer = setTimeout(() => {
     timedOut = true
     controller.abort()
-  }, REQUEST_TIMEOUT_MS)
+  }, timeoutMs)
   const cancel = () => controller.abort()
   signal?.addEventListener('abort', cancel)
   if (signal?.aborted) cancel()
@@ -68,7 +89,6 @@ async function post<T>(
   try {
     const response = await fetch(url, {
       ...init,
-      method: 'POST',
       signal: controller.signal,
     })
     // Read the body here so the timeout and Cancel cover it too.

@@ -1,5 +1,6 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import type { ComponentProps } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, uploadDocument } from '../api/client'
 import { UploadPanel } from './UploadPanel'
@@ -35,10 +36,17 @@ function hang() {
   )
 }
 
-function setup() {
+function setup(props: Partial<ComponentProps<typeof UploadPanel>> = {}) {
   // applyAccept off, so we can check our own file type validation.
   const user = userEvent.setup({ applyAccept: false })
-  const view = render(<UploadPanel />)
+  const view = render(
+    <UploadPanel
+      documents={[]}
+      documentsError={null}
+      onStoredChange={() => {}}
+      {...props}
+    />,
+  )
   const input = screen.getByLabelText('Choose a PDF')
   return { user, input, ...view }
 }
@@ -184,5 +192,96 @@ describe('UploadPanel', () => {
 
     expect(event.defaultPrevented).toBe(true)
     expect(uploadMock).not.toHaveBeenCalled()
+  })
+
+  describe('documents list', () => {
+    it('shows a loading message until the list arrives', () => {
+      setup({ documents: null })
+
+      expect(screen.getByText('Loading…')).toBeInTheDocument()
+    })
+
+    it('says when there are no documents', () => {
+      setup({ documents: [] })
+
+      expect(screen.getByText('No documents yet.')).toBeInTheDocument()
+    })
+
+    it('lists each document with its chunk count', () => {
+      setup({
+        documents: [
+          { fileName: 'a.pdf', chunks: 7 },
+          { fileName: 'b.pdf', chunks: 1 },
+        ],
+      })
+
+      const list = screen.getByRole('list', { name: 'Your documents' })
+      const items = within(list).getAllByRole('listitem')
+      expect(items).toHaveLength(2)
+      expect(items[0]).toHaveTextContent('a.pdf7 chunks')
+      expect(items[1]).toHaveTextContent('b.pdf1 chunk')
+    })
+
+    it('offers a retry when the list failed to load', async () => {
+      const onStoredChange = vi.fn()
+      const { user } = setup({
+        documents: null,
+        documentsError: "Couldn't load your documents.",
+        onStoredChange,
+      })
+
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        "Couldn't load your documents.",
+      )
+      await user.click(screen.getByRole('button', { name: 'Try again' }))
+
+      expect(onStoredChange).toHaveBeenCalledOnce()
+    })
+
+    it('asks for a refresh after a successful upload', async () => {
+      uploadMock.mockResolvedValue(result)
+      const onStoredChange = vi.fn()
+      const { user, input } = setup({ onStoredChange })
+
+      await user.upload(input, pdf())
+
+      await screen.findByText('Document added', { exact: false })
+      expect(onStoredChange).toHaveBeenCalledOnce()
+    })
+
+    it('asks for a refresh after a cancelled upload, which may have saved', async () => {
+      hang()
+      const onStoredChange = vi.fn()
+      const { user, input } = setup({ onStoredChange })
+
+      await user.upload(input, pdf())
+      await user.click(screen.getByRole('button', { name: 'Cancel' }))
+
+      await screen.findByText('Upload cancelled', { exact: false })
+      expect(onStoredChange).toHaveBeenCalledOnce()
+    })
+
+    it('does not refresh when the file was rejected before upload', async () => {
+      const onStoredChange = vi.fn()
+      const { user, input } = setup({ onStoredChange })
+
+      await user.upload(
+        input,
+        new File(['hi'], 'notes.txt', { type: 'text/plain' }),
+      )
+
+      expect(onStoredChange).not.toHaveBeenCalled()
+    })
+
+    it('does not refresh when the server rejected the file', async () => {
+      uploadMock.mockRejectedValue(new ApiError('http', 'Not a PDF.', 400))
+      const onStoredChange = vi.fn()
+      const { user, input } = setup({ onStoredChange })
+
+      await user.upload(input, pdf())
+
+      await screen.findByText('Not a PDF.')
+      expect(onStoredChange).not.toHaveBeenCalled()
+    })
   })
 })

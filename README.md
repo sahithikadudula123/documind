@@ -2,7 +2,9 @@
 
 Ask questions about your PDFs and get answers drawn from their content, with the file and page they came from.
 
-DocuMind is a retrieval-augmented generation (RAG) backend built with Spring Boot and Spring AI. It runs entirely on your own machine: Ollama serves both models and PostgreSQL with pgvector stores the embeddings, so no document leaves the computer and no API key is needed.
+![DocuMind: a document list, a question and an answer with its retrieved passages](docs/screenshot.png)
+
+DocuMind is a retrieval-augmented generation (RAG) app: a React web UI on top of a Spring Boot and Spring AI backend. It runs entirely on your own machine: Ollama serves both models and PostgreSQL with pgvector stores the embeddings, so no document leaves the computer and no API key is needed.
 
 - Upload a PDF and it is split into chunks, embedded and stored.
 - Ask a question and the most similar chunks are retrieved and passed to the model.
@@ -12,12 +14,19 @@ DocuMind is a retrieval-augmented generation (RAG) backend built with Spring Boo
 
 ```mermaid
 flowchart TD
+    UI["React UI (Vite dev server, /api proxy)"]
+
+    UI -- "POST /api/documents" --> PDF
+    UI -- "GET /api/documents" --> List[List files and chunk counts]
+    UI -- "POST /api/chat" --> Q
+
     subgraph Ingestion["Ingestion: POST /api/documents"]
         PDF[PDF upload] --> Chunks[Text chunks]
         Chunks --> DocEmbed[nomic-embed-text]
     end
 
     DocEmbed --> DB[(PostgreSQL + pgvector)]
+    DB --> List
 
     subgraph Chat["Question answering: POST /api/chat"]
         Q[Question] --> QueryEmbed[nomic-embed-text]
@@ -31,6 +40,20 @@ flowchart TD
     DB --> Retrieve
 ```
 
+## Features
+
+The web UI:
+
+- **Drag-and-drop upload** of a PDF, or pick one with the keyboard. Files are checked in the browser (PDF only, one at a time, up to 10 MB) before anything is sent.
+- **Documents list** ("Your documents"): each stored file with its chunk count. It loads when the page opens and refreshes after every upload.
+- **Cancel and timeouts**: uploads and questions show elapsed time and can be cancelled. A request that takes more than two minutes is given up, with a message saying the server may still finish.
+- **"Retrieved passages"**: every answer lists the chunks it was built from, with file name, page and a snippet.
+- **Clear empty and error states**: with no documents the chat says "Upload a PDF first" and asking is disabled. A stopped backend, a model that is down and a rejected file each get their own message.
+- **Keyboard accessibility**: everything works without a mouse, Enter sends and Shift+Enter adds a line, focus returns to a sensible place after Cancel, the conversation can be scrolled from the keyboard, and progress and errors are announced to screen readers.
+- **Narrow screens**: the two panels stack into one column on small screens.
+
+The backend: `POST /api/documents`, `GET /api/documents` and `POST /api/chat`, described under [API examples](#api-examples).
+
 ## Tech stack
 
 | Area | Choice |
@@ -41,6 +64,7 @@ flowchart TD
 | Models (via Ollama) | `llama3.2:1b` for answers, `nomic-embed-text` for embeddings (768 dimensions) |
 | Vector store | PostgreSQL 17 with pgvector (HNSW index, cosine distance), in Docker |
 | PDF parsing | Spring AI PDF document reader |
+| Frontend | React 19, TypeScript, Vite; Vitest and Testing Library |
 | Build and test | Maven wrapper, JUnit, Mockito, H2 (for the transaction rollback test) |
 
 ## Running it on Windows
@@ -93,6 +117,30 @@ To run the tests (neither Docker nor Ollama is needed):
 .\mvnw.cmd test
 ```
 
+## Frontend
+
+The UI lives in [`frontend/`](frontend/) and is built with React, TypeScript and Vite. It needs [Node.js](https://nodejs.org/) 20.19, 22.12 or newer, and the backend running as described above.
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+Open `http://localhost:5173`.
+
+The browser only talks to the Vite dev server, which forwards every request starting with `/api` to the backend on `http://localhost:8080` (see [`frontend/vite.config.ts`](frontend/vite.config.ts)). That is why the backend needs no CORS configuration. If the backend runs elsewhere, change the proxy target there.
+
+Other commands, all run from `frontend/`:
+
+```powershell
+npm test          # unit and component tests (no backend needed)
+npm run lint
+npm run build     # type-check, then build into frontend/dist
+```
+
+See [`frontend/README.md`](frontend/README.md) for the source layout.
+
 ## API examples
 
 ### Upload a PDF
@@ -110,6 +158,20 @@ Returns `201 Created` (values depend on your file):
 ```
 
 Files are limited to 10 MB. Uploading a file with the same name again replaces its chunks.
+
+### List stored documents
+
+```powershell
+Invoke-RestMethod http://localhost:8080/api/documents
+```
+
+Returns `200 OK` with each distinct file name and how many chunks are stored for it, sorted by name (an empty array when nothing is stored):
+
+```json
+[
+  { "fileName": "document.pdf", "chunks": 7 }
+]
+```
 
 ### Ask a question
 
@@ -181,13 +243,12 @@ If you change how text is cleaned or embedded, upload your documents again so th
 - **Evaluation is thin:** only three test questions, so the threshold and chunk size are not validated.
 - **No OCR**, so scanned PDFs are rejected.
 - **No authentication.** Every user shares one document collection, and documents are keyed by file name. Run it locally only.
-- **No request timeout** is configured for Ollama, so the retry limit does not help if Ollama hangs instead of failing.
+- **No request timeout** is configured for Ollama, so the retry limit does not help if Ollama hangs instead of failing. The UI gives up after two minutes, but the backend keeps working.
 
 ## Next steps
 
 - Build a larger evaluation set and tune the threshold, chunk size and top-k against it.
 - Move answer generation to the Claude API, keeping embeddings local. Retrieved text would then be sent to Anthropic, and an API key would be needed.
-- Add a React + Vite frontend.
 - Deploy to AWS.
 
 ## Built with Claude Code

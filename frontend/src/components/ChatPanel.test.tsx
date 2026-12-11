@@ -38,9 +38,9 @@ function hang() {
   )
 }
 
-function setup() {
+function setup(props: { noDocuments?: boolean } = {}) {
   const user = userEvent.setup()
-  const view = render(<ChatPanel />)
+  const view = render(<ChatPanel {...props} />)
   const input = screen.getByLabelText('Your question')
   const send = screen.getByRole('button', { name: 'Send' })
   const log = screen.getByRole('log')
@@ -177,5 +177,31 @@ describe('ChatPanel', () => {
     unmount()
 
     expect(askMock.mock.calls[0][1]?.signal?.aborted).toBe(true)
+  })
+
+  describe('with no documents', () => {
+    it('says to upload a PDF first and disables asking', () => {
+      const { input, send } = setup({ noDocuments: true })
+
+      expect(screen.getByText('Upload a PDF first')).toBeInTheDocument()
+      expect(input).toBeDisabled()
+      expect(send).toBeDisabled()
+      expect(input).toHaveAccessibleDescription('Upload a PDF first')
+    })
+
+    it('does not send on Enter', async () => {
+      const { user, input } = setup({ noDocuments: true })
+
+      await user.type(input, 'Hello{Enter}')
+
+      expect(askMock).not.toHaveBeenCalled()
+    })
+
+    it('shows the usual hint when there are documents', () => {
+      const { input } = setup()
+
+      expect(screen.queryByText('Upload a PDF first')).not.toBeInTheDocument()
+      expect(input).toBeEnabled()
+    })
   })
 })

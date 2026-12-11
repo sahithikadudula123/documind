@@ -132,3 +132,12 @@ p {
     animation: none;
   }
 }
+
+/* A comfortable touch target. */
+.button {
+  min-height: 2.5rem;
+}
+
+.composer textarea:disabled {
+  opacity: 0.6;
+}
